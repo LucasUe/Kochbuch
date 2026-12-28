@@ -6,8 +6,10 @@ const factors=(r,t)=>Object.fromEntries(r.comps.map(c=>{const[lo,hi]=ROLE[c.role
 // Hauptgerichte: 50 bis 80 g Protein, höchstens 900 kcal. Der Regler endet dort, wo ein Rezept das nicht mehr schafft.
 function range(r){if(r.rg)return r.rg;let l=-1,h=1;if(r.own){const k=t=>kc(macros(r,factors(r,t)))/10;return r.rg=[Math.max(10,Math.ceil(k(-1))*10),Math.max(20,Math.floor(k(1))*10)]}const ok=t=>{const m=macros(r,factors(r,t));return[r.meal!=='H'||m[0]>=50,(r.meal!=='H'||m[0]<=80)&&kc(m)<=900]};
  while(l<0&&!ok(l)[0])l+=.02;while(h>0&&!ok(h)[1])h-=.02;const k=t=>kc(macros(r,factors(r,t)))/10;return r.rg=[Math.ceil(k(l))*10,Math.floor(k(h))*10]}
-function portion(r,want){const[a,b]=range(r),T=Math.min(b,Math.max(a,want));let l=-1,h=1;for(let i=0;i<30;i++){const m=(l+h)/2;kc(macros(r,factors(r,m)))<T?l=m:h=m}
- const f=factors(r,l);return{f,m:macros(r,f),kcal:T,clip:want!==T}}
+// Kleine Ziele: Unter der Spanne eines Hauptgerichts wird die ganze Portion gleichmäßig verkleinert, bis 400 kcal.
+const least=r=>r.own||r.meal!=='H'?range(r)[0]:Math.min(400,range(r)[0]);
+function portion(r,want){const[a,b]=range(r),G=Math.min(b,Math.max(least(r),want)),T=Math.max(a,G);let l=-1,h=1;for(let i=0;i<30;i++){const m=(l+h)/2;kc(macros(r,factors(r,m)))<T?l=m:h=m}
+ const f=factors(r,l);if(G<T)for(const k in f)f[k]*=G/T;return{f,m:macros(r,f),kcal:G,clip:want!==G,small:G<T}}
 const amounts=(r,who,kcal)=>{const o={};for(const p of who){const{f}=portion(r,kcal[p]);for(const c of r.comps)for(const k in c.i){const id=c.id+'.'+k;o[id]=(o[id]||0)+c.i[k]*f[c.id]}}return o};
 const cooked=(c,f)=>Object.values(c.i).reduce((a,b)=>a+b,0)*f[c.id]*c.out;
 // Zeitplan: ein Mensch arbeitet Schritt für Schritt, "nebenbei" läuft weiter; der letzte Schritt wartet auf alles

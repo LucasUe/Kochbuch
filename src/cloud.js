@@ -34,16 +34,17 @@ function start(user,slot){me=user.uid;if(K.state.sync&&K.state.sync!==me)K.wipe(
   for(const d of new Set([...Object.keys(R),...Object.keys(S.diary).filter(d=>d>=cut)]))setDay(d,R[d]||{},!ready);ready=true;if(fresh){S.sync=me}
   flush();if(!same(was,K.state.diary))K.changed();else K.keep()},fail));
  K.needDay=d=>{if(!ready||d>=cut||days[d])return;days[d]={};let one=false;stops.push(onSnapshot(doc(db,'privat/'+me+'/tage/'+d),s=>{if(!s.exists()&&s.metadata.fromCache)return;if(one)flush();const was=copy(K.state.diary[d]||{});setDay(d,s.data()?.e||{},!one);one=true;if(!same(was,K.state.diary[d]))K.changed()},fail))};
- parts=[{ref:doc(db,'haushalt/einkauf'),get:S=>({cart:S.cart,got:on(S.got)}),set:(S,d)=>{S.cart=d.cart||{};S.got=d.got||{}}},
-  {ref:doc(db,'haushalt/ziele'),get:S=>({kcal:S.kcal}),set:(S,d)=>{for(const p of'LY')S.kcal[p]={...S.kcal[p],...d.kcal?.[p]}}},
+ // Gemeinsam: Rezepte und kcal-Ziele (jeder schreibt nur seines). Alles andere gehört zum eigenen Konto.
+ parts=[{ref:doc(db,'privat/'+me+'/listen/einkauf'),get:S=>({cart:S.cart,got:on(S.got)}),set:(S,d)=>{S.cart=d.cart||{};S.got=d.got||{}}},
+  {ref:doc(db,'haushalt/ziele'),seed:d=>({kcal:{[slot]:d.kcal?.[slot]||{}}}),get:S=>({kcal:{[slot]:S.kcal[slot]}}),view:S=>S.kcal,set:(S,d)=>{for(const p of'LY')S.kcal[p]={...S.kcal[p],...d.kcal?.[p]}}},
   {ref:doc(db,'privat/'+me),get:S=>({fav:on(S.fav),calc:S.calc[slot]}),set:(S,d)=>{S.fav=d.fav||{};S.calc[slot]=d.calc||{}}},
   {ref:doc(db,'haushalt/rezepte'),map:'recipes',get:S=>({r:S.recipes}),set:(S,d,first)=>{S.recipes=first?merge(S.recipes,d.r||{}):d.r||{}}},
-  {ref:doc(db,'haushalt/lebensmittel'),map:'foods',get:S=>({f:S.foods}),set:(S,d,first)=>{S.foods=first?merge(S.foods,d.f||{}):d.f||{}}}];
+  {ref:doc(db,'privat/'+me+'/listen/lebensmittel'),map:'foods',get:S=>({f:S.foods}),set:(S,d,first)=>{S.foods=first?merge(S.foods,d.f||{}):d.f||{}}}];
  for(const p of parts)stops.push(onSnapshot(p.ref,s=>{
   if(!s.exists()){if(!s.metadata.fromCache&&!p.base){p.base={};flush()}return} // erster Login: Stand dieses Geräts hochladen
-  const first=!p.base;if(p.base)flush();const shown=copy(p.get(K.state));p.set(K.state,s.data(),first);const now=copy(p.get(K.state));
-  if(first&&p.map){p.base={[p.map[0]]:copy(s.data()[p.map[0]]||{})};flush()}p.base=now;
-  if(!same(shown,now))K.changed() // neu zeichnen nur, wenn sich gegenüber der Anzeige etwas geändert hat
+  const first=!p.base;if(p.base)flush();const seen=p.view||p.get,shown=copy(seen(K.state));p.set(K.state,s.data(),first);const now=copy(p.get(K.state));
+  if(first&&(p.map||p.seed)){p.base=p.seed?copy(p.seed(s.data())):{[p.map[0]]:copy(s.data()[p.map[0]]||{})};flush()}p.base=now;
+  if(!same(shown,seen(K.state)))K.changed() // neu zeichnen nur, wenn sich gegenüber der Anzeige etwas geändert hat
  },e=>K.status('Keine Verbindung zu euren Daten: '+e.code)))}
 
 const stop=()=>{stops.forEach(f=>f());stops=[];parts=[];me=null;days={};ready=false;K.needDay=null};

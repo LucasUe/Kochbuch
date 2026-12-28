@@ -18,23 +18,29 @@ const J=async(u,m='GET',b,t)=>{const r=await fetch(u,{method:m,headers:{'content
  await login(A,'a','falsch99');await A.waitForFunction(()=>/stimmt nicht/.test(document.querySelector('#lerr').textContent));ok('falsches Passwort wird abgelehnt',1);
  await A.fill('#l-p','geheim123');await A.tap('#lf .act');await A.waitForFunction(()=>document.querySelector('#acc').textContent==='Anna');
  await login(B,'b');await B.waitForFunction(()=>document.querySelector('#acc').textContent==='Ben');ok('beide sind angemeldet, Namen kommen aus der Datenbank',1);
- await go(A,'r-tajine');await A.tap('#add');await B.waitForFunction(()=>Kueche.state.cart.tajine);await go(B,'einkauf');await B.waitForSelector('[data-got]');ok('Einkaufsliste kommt beim anderen an',1);
- await go(A,'einkauf');await A.waitForSelector('[data-got]');await Promise.all([A.locator('[data-got]').nth(0).tap(),B.locator('[data-got]').nth(1).tap()]);
- await Promise.all([A,B].map(p=>p.waitForFunction(()=>document.querySelectorAll('[data-got]:checked').length===2)));ok('gleichzeitiges Abhaken geht nicht verloren',1);
- await A.locator('[data-got]').nth(0).tap();await B.waitForFunction(()=>document.querySelectorAll('[data-got]:checked').length===1);ok('Haken entfernen kommt an',1);
+ const row=async p=>{await go(p,'einkauf');await p.waitForSelector('[data-got]')};
+ await go(A,'r-tajine');await A.tap('#add');await go(B,'r-linsencurry');if(!await B.locator('#add').count())await go(B,await B.evaluate(()=>{location.hash='rezepte';return document.querySelectorAll('.card')[1].dataset.go}));await B.tap('#add');await A.waitForTimeout(1200);
+ const carts=await Promise.all([A,B].map(p=>p.evaluate(()=>Object.keys(Kueche.state.cart))));ok('getrennte Einkaufslisten: '+carts.join(' / '),carts[0].join()==='tajine'&&carts[1].length===1&&carts[1][0]!=='tajine');
+ await row(A);await row(B);await A.locator('[data-got]').nth(0).tap();await A.waitForTimeout(900);ok('Abhaken betrifft nur die eigene Liste',await B.locator('[data-got]:checked').count()===0&&await A.locator('[data-got]:checked').count()===1);
+ const A2=await phone();await login(A2,'a');await A2.waitForFunction(()=>Kueche.state.cart.tajine&&Object.values(Kueche.state.got).some(Boolean));ok('eigene Liste erscheint auf dem zweiten Gerät',1);await A2.close();
+ const slide=(p,s,v)=>p.evaluate(([s,v])=>{const e=document.querySelector('#k-'+s);e.value=v;e.dispatchEvent(new Event('input'))},[s,v]),out=(p,s)=>p.innerText('#o-'+s);
+ await go(A,'r-tajine');await go(B,'r-tajine');await A.waitForSelector('#k-Y');await B.waitForSelector('#k-Y');await slide(B,'Y',500);await A.waitForFunction(()=>/^500/.test(document.querySelector('#o-Y').textContent));ok('Bens Ziel von 500 kcal erscheint bei Anna',/Ziel von Ben: 500/.test(await A.innerText('#c-Y')));
+ await slide(A,'Y',620);await A.waitForTimeout(900);ok('Anna ändert Bens Portion nur bei sich',/^620/.test(await out(A,'Y'))&&/Nur hier geändert/.test(await A.innerText('#c-Y'))&&/^500/.test(await out(B,'Y'))&&await A.evaluate(()=>Kueche.state.kcal.Y.H)===500);
+ await slide(B,'Y',480);await A.waitForFunction(()=>/^480/.test(document.querySelector('#o-Y').textContent));ok('neues Ziel von Ben ersetzt Annas Änderung',1);
  await go(A,'bedarf');ok('jeder sieht nur seinen eigenen Rechner',await A.locator('[data-p]').count()===1);
  for(const[k,v]of[['w','80'],['h','180'],['a','30']])await A.fill('#c-'+k,v);await A.selectOption('#c-s','m');await A.tap('#use');const goal=await A.evaluate(()=>Kueche.state.kcal.L.H);
  await B.waitForFunction(g=>Kueche.state.kcal.L.H===g,goal);ok('kcal-Ziel ist beim anderen angekommen ('+goal+')',1);ok('Gewicht ist beim anderen nicht sichtbar',await B.evaluate(()=>!Kueche.state.calc.L.w));
  await A.waitForTimeout(700);const tk=n=>U[n].idToken,dn=async(n,t)=>(await J(FS+n,'GET',0,t)).s;
  ok('Gewicht liegt im eigenen Bereich',(await J(FS+'privat/'+U.a.localId,'GET',0,tk('a'))).j.fields.calc.mapValue.fields.w.stringValue==='80');
  ok('Server verweigert dem anderen den privaten Bereich',await dn('privat/'+U.a.localId,tk('b'))===403);
- for(const d of['haushalt/einkauf','mitglieder/'+U.a.localId,'privat/'+U.x.localId])ok('Fremder darf nicht lesen: '+d.split('/')[0],await dn(d,tk('x'))===403);
- ok('ohne Login kein Zugriff',await dn('haushalt/einkauf')===403);
+ for(const d of['haushalt/ziele','privat/'+U.a.localId+'/listen/einkauf','mitglieder/'+U.a.localId,'privat/'+U.x.localId])ok('Fremder darf nicht lesen: '+d.split('/')[0],await dn(d,tk('x'))===403);
+ ok('ohne Login kein Zugriff',await dn('haushalt/ziele')===403);
  for(const n of['a','x'])ok('niemand kann sich selbst freischalten: '+n,(await J(FS+'mitglieder/'+U[n].localId,'PATCH',{fields:{name:{stringValue:'z'}}},tk(n))).s===403);
  // Tagebuch und eigene Rezepte
  await go(A,'r-tajine');await A.tap('#eat');await go(B,'r-tajine');await B.tap('#eat');await A.waitForTimeout(900);
  const day=await A.evaluate(()=>Object.keys(Kueche.state.diary).find(d=>Object.keys(Kueche.state.diary[d]).length));
  ok('Tagebuch gespeichert, jeder hat nur seinen Eintrag',await dn('privat/'+U.a.localId+'/tage/'+day,tk('a'))===200&&await B.evaluate(()=>Object.values(Kueche.state.diary).flatMap(Object.values).length===1));
+ ok('Server verweigert fremde Einkaufsliste',await dn('privat/'+U.a.localId+'/listen/einkauf',tk('b'))===403);
  ok('Server verweigert fremdes Tagebuch',await dn('privat/'+U.a.localId+'/tage/'+day,tk('b'))===403&&await dn('privat/'+U.a.localId+'/tage/'+day,tk('x'))===403);
  const mk=(p,id,n)=>p.evaluate(([id,n])=>{Kueche.state.recipes[id]={n,meal:'H',por:1,time:10,ai:false,note:'',spice:'',ing:[{n:'Ei',m:[12,1,10,0],g:100}],steps:['x'],t:1};Kueche.state.pend[id]=1;Kueche.onSave()},[id,n]);
  await Promise.all([mk(A,'ra','VonAnna'),mk(B,'rb','VonBen')]);for(const p of[A,B])await p.waitForFunction(()=>Kueche.state.recipes.ra&&Kueche.state.recipes.rb);ok('gleichzeitig angelegte Rezepte kommen bei beiden an',1);
@@ -46,5 +52,5 @@ const J=async(u,m='GET',b,t)=>{const r=await fetch(u,{method:m,headers:{'content
  await A.tap('#acc');await Promise.all([A.waitForEvent('load'),A.tap('#out')]);await A.waitForFunction(()=>window.Kueche&&document.querySelector('#acc')?.textContent==='Anmelden');ok('Abmelden löscht persönliche Daten vom Gerät',await A.evaluate(()=>!Kueche.state.calc.L.w&&!Object.keys(Kueche.state.cart).length&&!Object.keys(Kueche.state.diary).length));
  await login(A,'a');await A.waitForFunction(()=>Kueche.state.calc.L.w==='80'&&Kueche.state.cart.tajine&&Object.values(Kueche.state.diary).flatMap(Object.values).length);ok('nach neuem Login sind die Daten wieder da',1);
  ok('keine Skriptfehler '+errs.join(),!errs.length);
- }catch(e){for(const c of b.contexts())for(const p of c.pages())console.log('--',(await p.innerText('body')).slice(0,300).replace(/\n+/g,' | '));console.log(errs);for(const c of b.contexts())for(const p of c.pages())console.log('STATE',await p.evaluate(()=>JSON.stringify([Kueche.state.got,document.querySelectorAll('[data-got]:checked').length,document.activeElement.outerHTML.slice(0,80)])));console.log('DB',JSON.stringify((await J(FS+'haushalt/einkauf','GET',0,'owner')).j.fields?.got));throw e}finally{await b.close();srv.close()}
+ }catch(e){for(const c of b.contexts())for(const p of c.pages())console.log('--',(await p.innerText('body')).slice(0,300).replace(/\n+/g,' | '));console.log(errs);for(const c of b.contexts())for(const p of c.pages())console.log('STATE',await p.evaluate(()=>JSON.stringify([Kueche.state.got,document.querySelectorAll('[data-got]:checked').length,document.activeElement.outerHTML.slice(0,80)])));throw e}finally{await b.close();srv.close()}
 })().catch(e=>{console.error('FEHLER',e.stack.slice(0,900));process.exit(1)});

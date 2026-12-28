@@ -33,6 +33,6 @@ Die Adresse `<name>.github.io` in Firebase unter *Authentication > Settings > Au
 
 ## Wer sieht was
 
-Code und Rezepte sind öffentlich. Einkaufsliste, kcal-Ziele, eigene Rezepte und Lebensmittel sehen nur die zwei Mitglieder. Tagebuch, Gewicht und Favoriten sieht in der App nur die jeweilige Person. Wer das Firebase-Projekt verwaltet, kann technisch alle Daten einsehen.
+Code und Rezepte sind öffentlich. kcal-Ziele und eigene Rezepte sehen nur die zwei Mitglieder. Einkaufsliste, Tagebuch, eigene Lebensmittel, Gewicht und Favoriten sieht in der App nur die jeweilige Person. Wer das Firebase-Projekt verwaltet, kann technisch alle Daten einsehen.
 
 Produktdaten kommen von [Open Food Facts](https://de.openfoodfacts.org) (ODbL). Barcodes und Suchwörter gehen dafür an Open Food Facts, das Kamerabild bleibt auf dem Gerät.
