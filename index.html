@@ -98,6 +98,16 @@ dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(560px,
 .file{display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.file:focus-within{outline:3px solid var(--hot)}.find button{flex:none}
 .rform{display:grid;gap:18px;max-width:680px}.rform h2{margin-top:8px}.rform>.act{justify-self:start}.rform .lk{min-height:44px}.chk{display:flex;gap:12px;align-items:center;min-height:44px}.chk input:checked+span{opacity:1!important;text-decoration:none!important}
 @media(max-width:760px){.diary{grid-template-columns:minmax(0,1fr);gap:24px}dialog{width:100%;max-width:none;height:100dvh;max-height:none;border-radius:0;margin:0}.dh{padding-top:calc(10px + env(safe-area-inset-top))}.db{padding-bottom:calc(28px + env(safe-area-inset-bottom))}.budget .n{font-size:56px}nav button{font-size:13px!important}}
+.stats section>.ghost{justify-self:start}.stats{display:grid;gap:36px;padding-bottom:40px}.stats>*{min-width:0}.stats section{display:grid;gap:14px}.stats section>*{min-width:0}.stats .top{padding-bottom:0}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 24px}.tiles+#c-w2{margin-top:16px}.tiles b{display:block;font:700 28px/1.15 Gabarito,sans-serif;font-variant-numeric:tabular-nums}.tiles span{color:var(--mute);font-size:15px}
+.stats svg{display:block;touch-action:pan-y;overflow:visible}.stats svg text{fill:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}.gr{stroke:var(--line);stroke-width:1}.goal{stroke:var(--mute);stroke-width:1.5;stroke-dasharray:6 4}.bar1{fill:light-dark(#00897a,#14a08f)}.bar1.dim{opacity:.4}
+.ln{fill:none;stroke:light-dark(#00897a,#14a08f);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.stats circle{fill:light-dark(#7a4fc0,#a06fd6);stroke:var(--bg);stroke-width:1.5}.stats circle.tiny{stroke:none;opacity:.6}.stats circle.sel{opacity:1;stroke:var(--ink);stroke-width:2.5}
+.read{min-height:48px;color:var(--mute);font-size:15px}.read b{color:var(--ink);font:700 20px Gabarito,sans-serif}.key{display:inline-block;width:20px;border-top:2px dashed var(--mute);vertical-align:middle;margin:0 6px 0 2px}.kd{display:inline-block;width:10px;height:10px;border-radius:5px;background:light-dark(#7a4fc0,#a06fd6);margin-right:6px}.kl{display:inline-block;width:18px;height:2px;background:light-dark(#00897a,#14a08f);vertical-align:middle;margin:0 6px 0 10px}
+.share{display:flex;gap:2px;height:24px}.share i{border-radius:4px;min-width:2px}.n-p{background:light-dark(#00897a,#14a08f)}.n-c{background:light-dark(#c97a00,#c98a1a)}.n-f{background:light-dark(#7a4fc0,#a06fd6)}
+.legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0}.legend dt{font-size:14px;color:var(--mute)}.legend dt i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}.legend dd{margin:0;font:700 22px Gabarito,sans-serif}.legend small{font:400 14px Figtree,sans-serif;color:var(--mute);margin-left:6px}
+.stats .two{grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 48px}.rank{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:14px}.rank li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.rank i{grid-column:1/-1;height:8px;border-radius:4px;background:light-dark(#00897a,#14a08f)}.rank small{font-weight:400;font-size:14px;color:var(--mute);margin-left:6px}.rank b{white-space:nowrap;font-variant-numeric:tabular-nums}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;text-decoration:underline;text-underline-offset:3px}.stats table{width:100%;font-size:15px;border-collapse:collapse;font-variant-numeric:tabular-nums}.stats td,.stats th{text-align:right;padding:6px 0 6px 8px;border-bottom:1px solid var(--line)}.stats td:first-child,.stats th:first-child{text-align:left;padding-left:0}
+@media(max-width:760px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.stats .two{grid-template-columns:minmax(0,1fr)}.stats .seg button{font-size:14px;padding:0 4px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Unsere Küche"></head><body>
 <header><div class="w"><b>Unsere Küche</b><button id="acc" data-go="konto" hidden></button><nav id="nav"></nav></div></header>
@@ -108,6 +118,7 @@ dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(560px,
 <script src="art.js"></script>
 <script src="alltag.js"></script>
 <script src="tagebuch.js"></script>
+<script src="statistik.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
 <script src="cloud.js" defer></script>

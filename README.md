@@ -1,6 +1,6 @@
 # Kochbuch
 
-Rezept-App für zwei: 70 Rezepte, anpassbare Portionen, Kochplan mit Timern, Einkaufsliste, Kalorienrechner, Tagebuch, Barcode-Scanner und eigene Rezepte.
+Rezept-App für zwei: 70 Rezepte, anpassbare Portionen, Kochplan mit Timern, Einkaufsliste, Kalorienrechner, Tagebuch, Statistik, Barcode-Scanner und eigene Rezepte.
 Läuft als statische Seite über GitHub Pages. Login und Daten liegen in Firebase.
 
 ## Einrichten
@@ -33,6 +33,6 @@ Die Adresse `<name>.github.io` in Firebase unter *Authentication > Settings > Au
 
 ## Wer sieht was
 
-Code und Rezepte sind öffentlich. kcal-Ziele und eigene Rezepte sehen nur die zwei Mitglieder. Einkaufsliste, Tagebuch, eigene Lebensmittel, Gewicht und Favoriten sieht in der App nur die jeweilige Person. Wer das Firebase-Projekt verwaltet, kann technisch alle Daten einsehen.
+Code und Rezepte sind öffentlich. kcal-Ziele und eigene Rezepte sehen nur die zwei Mitglieder. Einkaufsliste, Tagebuch, Statistik, eigene Lebensmittel, Gewicht und Favoriten sieht in der App nur die jeweilige Person. Wer das Firebase-Projekt verwaltet, kann technisch alle Daten einsehen.
 
 Produktdaten kommen von [Open Food Facts](https://de.openfoodfacts.org) (ODbL). Barcodes und Suchwörter gehen dafür an Open Food Facts, das Kamerabild bleibt auf dem Gerät.

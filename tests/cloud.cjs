@@ -7,6 +7,7 @@ const J=async(u,m='GET',b,t)=>{const r=await fetch(u,{method:m,headers:{'content
 (async()=>{
  const srv=http.createServer((q,r)=>{let f=q.url.split('?')[0];if(f==='/')f='/index.html';if(f==='/config.js'){r.setHeader('content-type',T.js);return r.end(`window.FIREBASE={apiKey:'x',projectId:'${P}',authDomain:'x',appId:'x',emulator:true}`)}
   fs.readFile(path.join(D,f),(e,b)=>{if(e){r.statusCode=404;return r.end()}r.setHeader('content-type',T[f.split('.').pop()]||'text/plain');r.end(b)})}).listen(5055);
+ await fetch(FS.replace('/v1/','/emulator/v1/').replace(/\/$/,''),{method:'DELETE'}); // leere Testdatenbank
  const U={};for(const n of['a','b','x'])U[n]=(await J(AU,'POST',{email:n+'@test.de',password:'geheim123',returnSecureToken:true})).j;
  for(const[n,name,platz]of[['a','Anna','L'],['b','Ben','Y']])await J(FS+'mitglieder/'+U[n].localId,'PATCH',{fields:{name:{stringValue:name},platz:{stringValue:platz}}},'owner');
  const b=await chromium.launch(),errs=[];

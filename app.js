@@ -1,9 +1,9 @@
 {
 const NAMES={L:'Person 1',Y:'Person 2'},DIET={hp:'High Protein, Lower Carb',ai:'Anti-entzündlich'},MEAL={F:'Frühstück',H:'Hauptgerichte',S:'Snacks'};
 const CATS={G:'Gemüse & Obst',K:'Kühlregal & Fleisch',T:'Tiefkühl',V:'Vorrat'},KEY='unsere-kueche-2';
-const FRESH={who:'LY',kcal:{L:{F:450,H:700,S:230},Y:{F:350,H:550,S:200}},cart:{},got:{},fav:{},done:{},calc:{L:{},Y:{}},cp:'L',timers:[],diary:{},recipes:{},foods:{},pend:{},sync:'',draft:null};let S=structuredClone(FRESH);
+const FRESH={who:'LY',kcal:{L:{F:450,H:700,S:230},Y:{F:350,H:550,S:200}},cart:{},got:{},fav:{},done:{},calc:{L:{},Y:{}},cp:'L',timers:[],diary:{},recipes:{},foods:{},pend:{},out:{},weights:{},totals:{},sync:'',draft:null};let S=structuredClone(FRESH);
 try{const o=JSON.parse(localStorage.getItem(KEY));if(o)S={...S,...o}}catch{}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}window.Kueche?.onSave?.()};
+const save=()=>{window.Kueche?.onSave?.();try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],app=$('#app');
 const fmt=n=>Math.round(n).toLocaleString('de-DE'),rnd=g=>g>=20?Math.round(g/5)*5:Math.max(1,Math.round(g)),byId=id=>RECIPES.find(r=>r.id===id);
@@ -21,8 +21,10 @@ function unit(k,g,shop){const u=FOOD[k].u;if(!u)return'';const small=/TL|EL/.tes
  n=shop&&!small?(u[0]>=300&&FOOD[k].cat==='G'?Math.max(.5,Math.ceil(n*2-.3)/2):Math.max(1,Math.ceil(n-.15))):Math.max(.5,Math.round(n*2)/2);
  return(small?'ca. ':'')+String(n).replace('.5','½').replace(/^0½/,'½')+'\u00a0'+(n>1?u[2]:u[1])}
 
-let acc=null;const cloudOn=!!window.FIREBASE,me=()=>acc?acc.slot||null:cloudOn?null:'L';
-const TB=Tagebuch({app,S:()=>S,save,$,$$,fmt,esc,say,me,want,show:v=>{show(v);try{location.hash=view}catch{}}});TB.register();
+const cloudOn=!!window.FIREBASE;let acc=cloudOn?{wait:true}:null;const me=()=>acc?acc.slot||null:cloudOn?null:'L';
+const dayGoal=p=>{const n=p&&need(S.calc[p]);return n?Math.round(n.goal/10)*10:0};
+const TB=Tagebuch({app,gate,S:()=>S,save,$,$$,fmt,esc,say,me,want,show:v=>{show(v);try{location.hash=view}catch{}}});TB.register();
+const ST=Statistik({app,S:()=>S,save,$,$$,fmt,esc,say,me,gate,dayGoal,box:TB.box,redraw:()=>view==='tagebuch'?TB.view():ST.view()});
 
 /* ---------- Übersicht ---------- */
 const F0={q:'',meal:'',diet:'',prot:'',carb:'',time:'',sort:'',fav:false,own:false,no:[]};let F={...F0},homeY=0;
@@ -109,20 +111,24 @@ function shop(){const ids=Object.keys(S.cart).filter(byId),sum={},sp=new Set;for
  if(ids.length){$('#un').onclick=()=>{S.got={};save();shop()};$('#copy').onclick=async()=>{const t=groups.map(([h,l])=>h+'\n'+l.map(x=>'- '+x[1]+(x[2]?': '+x[2]:'')+(x[3]?' (auf Haselnuss-Spuren prüfen)':'')).join('\n')).join('\n\n');try{await navigator.clipboard.writeText(t.replace(/&#(\d+);/g,(_,c)=>String.fromCharCode(c)));say('Liste kopiert')}catch{say('Kopieren ist hier nicht erlaubt')}}}}
 
 /* ---------- Bedarf: Mifflin-St Jeor × 1,2 (sitzend, ohne Sport) ---------- */
-function calc(){if(acc?.slot)S.cp=acc.slot;const p=S.cp,c=S.calc[p];app.innerHTML=`<div class="w"><div class="top"><h1>Kalorienbedarf</h1><p class="mute">Vorsichtig gerechnet: Bürojob, kaum Bewegung, kein Sport.</p></div><div class="seg">${(acc?.slot?[acc.slot]:['L','Y']).map(k=>`<button data-p="${k}" aria-pressed="${k===p}">${NAMES[k]}</button>`).join('')}</div>
+function calc(){if(cloudOn&&!acc?.slot)return gate('Kalorienbedarf');if(acc?.slot)S.cp=acc.slot;const p=S.cp,c=S.calc[p];app.innerHTML=`<div class="w"><div class="top"><h1>Kalorienbedarf</h1><p class="mute">Vorsichtig gerechnet: Bürojob, kaum Bewegung, kein Sport.</p></div><div class="seg">${(acc?.slot?[acc.slot]:['L','Y']).map(k=>`<button data-p="${k}" aria-pressed="${k===p}">${NAMES[k]}</button>`).join('')}</div>
  <div class="calc"><div class="fields">${[['w','Gewicht in kg'],['h','Größe in cm'],['a','Alter in Jahren']].map(([k,l])=>`<label class="f" for="c-${k}">${l}<input id="c-${k}" type="number" inputmode="decimal" value="${c[k]??''}"></label>`).join('')}
  <label class="f" for="c-s">Geschlecht (Formel)<select id="c-s"><option value="">Bitte wählen</option><option value="f">Weiblich</option><option value="m">Männlich</option></select></label>
  <label class="f wide" for="c-d">Ziel<select id="c-d"><option value="0">Gewicht halten</option><option value="10">Langsam abnehmen, −10 %</option><option value="15">Abnehmen, −15 %</option><option value="20">Zügig abnehmen, −20 %</option></select></label>
  <label class="f wide" for="c-m">So isst du am Tag<select id="c-m"><option value="F2">Frühstück und 2 Hauptgerichte</option><option value="F2S">Frühstück, 2 Hauptgerichte, Snack</option><option value="2">2 Hauptgerichte</option><option value="2S">2 Hauptgerichte und Snack</option><option value="F1S">Frühstück, 1 Hauptgericht, Snack</option></select></label></div><div class="res" id="res"></div></div></div>`;
  $('#c-s').value=c.s??'';$('#c-d').value=c.d??'15';$('#c-m').value=c.m??'F2';
- const out=()=>{const n=need(c);if(!n){$('#res').innerHTML=`<h2>Fehlt noch etwas</h2><p>Trag Gewicht, Größe, Alter (ab 18) und Geschlecht ein. Bis dahin rechnen die Rezepte mit dem Standardwert von ${fmt(FRESH.kcal[p].H)} kcal pro Hauptgericht.</p>`;return}
+ const out=()=>{const c=S.calc[p],n=need(c);if(!n){$('#res').innerHTML=`<h2>Fehlt noch etwas</h2><p>Trag Gewicht, Größe, Alter (ab 18) und Geschlecht ein. Bis dahin rechnen die Rezepte mit dem Standardwert von ${fmt(FRESH.kcal[p].H)} kcal pro Hauptgericht.</p>`;return}
   const m=c.m??'F2',h=m.includes('2')?2:1,q=mealGoals(p),set={H:q.H,F:m.includes('F')&&q.F,S:m.includes('S')&&q.S};
   $('#res').innerHTML=`<div><div class="n">${fmt(Math.round(n.goal/10)*10)} kcal</div>Tagesziel für ${NAMES[p]}</div><dl><div><dt>Grundumsatz</dt><dd>${fmt(n.bmr)} kcal</dd></div><div><dt>Verbrauch mit Bürojob (× 1,2)</dt><dd>${fmt(n.tot)} kcal</dd></div>${set.F?`<div><dt>Frühstück</dt><dd>${set.F} kcal</dd></div>`:''}<div><dt>${h===2?'Je Hauptgericht':'Hauptgericht'}</dt><dd>${set.H} kcal</dd></div>${set.S?`<div><dt>Snack</dt><dd>${set.S} kcal</dd></div>`:''}</dl>${n.low?'<p>Das Gewicht liegt im Bereich Untergewicht. Deshalb ist hier kein Defizit eingerechnet.</p>':n.floor?'<p>Das Ziel ist auf den Grundumsatz begrenzt, weniger empfiehlt die App nicht.</p>':''}<p><b>Gilt automatisch für alle Rezepte.</b>${acc?.slot?' '+NAMES[p==='L'?'Y':'L']+' sieht nur die kcal pro Mahlzeit, nicht deine Angaben.':''}</p><p>Eine Schätzung nach Mifflin-St Jeor, kein ärztlicher Rat.</p>`;};
- $$('.fields input,.fields select').forEach(e=>e.oninput=()=>{c[e.id.slice(2)]=e.value;save();out()});$$('[data-p]').forEach(e=>e.onclick=()=>{S.cp=e.dataset.p;save();calc()});out()}
+ $$('.fields input,.fields select').forEach(e=>e.oninput=()=>{S.calc[p][e.id.slice(2)]=e.value;save();out()});$$('[data-p]').forEach(e=>e.onclick=()=>{S.cp=e.dataset.p;save();calc()});out()}
+
+// Ohne geladenes Konto keine Eingaben annehmen, sie hätten kein Ziel
+function gate(h){app.innerHTML=`<div class="w"><div class="top"><h1>${h}</h1><p class="mute">${acc?.wait?'Deine Daten werden geladen.':acc?'Dein Konto ist gerade nicht bereit.':'Melde dich an. Das hier siehst in der App nur du.'}</p></div>${acc?.wait?'':'<button class="act" data-go="konto">'+(acc?'Zum Konto':'Anmelden')+'</button>'}</div>`}
 
 /* ---------- Konto ---------- */
 function account(){const w=(h,b)=>app.innerHTML=`<div class="w"><div class="top"><h1>${h}</h1></div><div class="login">${b}</div></div>`;
- if(acc){w('Dein Konto',`<p>Angemeldet als <b>${esc(acc.email)}</b></p><p>${acc.denied?'Dieses Konto ist noch nicht freigeschaltet. In Firebase fehlt der Eintrag unter „mitglieder“.':acc.error?'Eure Daten sind gerade nicht erreichbar ('+esc(acc.error)+').':acc.wait?'Daten werden geladen.':'Gemeinsam habt ihr die Rezepte und seht gegenseitig eure kcal-Ziele. Einkaufsliste, Tagebuch, eigene Lebensmittel, Gewicht und Favoriten gehören in der App nur zu deinem Konto.'}</p><button class="ghost" id="out">Abmelden</button><p class="err" id="lerr" role="alert"></p>`);
+ if(acc?.wait&&!acc.email)return w('Dein Konto','<p class="mute">Wird geladen.</p>');
+ if(acc){w('Dein Konto',`<p>Angemeldet als <b>${esc(acc.email)}</b></p><p>${acc.denied?'Dieses Konto ist noch nicht freigeschaltet. In Firebase fehlt der Eintrag unter „mitglieder“.':acc.error?'Eure Daten sind gerade nicht erreichbar ('+esc(acc.error)+').':acc.wait?'Daten werden geladen.':'Gemeinsam habt ihr die Rezepte und seht gegenseitig eure kcal-Ziele. Einkaufsliste, Tagebuch, Statistik, eigene Lebensmittel, Gewicht und Favoriten gehören in der App nur zu deinem Konto.'}</p><button class="ghost" id="out">Abmelden</button><p class="err" id="lerr" role="alert"></p>`);
   $('#out').onclick=async()=>{$('#out').disabled=true;try{await Kueche.cloud.signOut()}catch(e){$('#lerr').textContent=e.message;$('#out').disabled=false}};return}
  w('Anmelden',`<form id="lf" class="login"><label class="f" for="l-m">E-Mail<input id="l-m" type="email" autocomplete="username" required></label><label class="f" for="l-p">Passwort<input id="l-p" type="password" autocomplete="current-password" required></label><button class="act">Anmelden</button><button class="lk" type="button" id="lost">Passwort vergessen</button><p class="err" id="lerr" role="alert"></p></form>`);
  const err=t=>{if($('#lerr'))$('#lerr').textContent=t};
@@ -131,18 +137,18 @@ function account(){const w=(h,b)=>app.innerHTML=`<div class="w"><div class="top"
 const accBtn=()=>{const b=$('#acc');b.hidden=!cloudOn;b.textContent=acc?(acc.slot?NAMES[acc.slot]:'Konto'):'Anmelden'};
 let held=false,late=false;addEventListener('pointerdown',()=>held=true,true);for(const x of['pointerup','pointercancel'])addEventListener(x,()=>{held=false;if(late)setTimeout(refresh,60)},true);
 // Neu zeichnen, wenn vom anderen Handy etwas kommt, aber nie, während jemand tippt oder einen Regler zieht
-function refresh(){if($('#dlg').open){late=true;return}const a=document.activeElement;if(held||(a&&/^(INPUT|SELECT)$/.test(a.tagName)&&!/checkbox|range/.test(a.type))){late=true;return}late=false;const y=scrollY,t=tab;nav();accBtn();const r=view.startsWith('r-')&&byId(view.slice(2));r?recipe(r,t):view.startsWith('r-')?(view='rezepte',home()):view==='einkauf'?shop():view==='bedarf'?calc():view==='tagebuch'?TB.view():view==='rezepte'?list():0;scrollTo(0,y)}
+function refresh(){if($('#dlg').open){late=true;return}const a=document.activeElement;if(held||(a&&/^(INPUT|SELECT)$/.test(a.tagName)&&!/checkbox|range/.test(a.type))){late=true;return}late=false;const y=scrollY,t=tab;nav();accBtn();const r=view.startsWith('r-')&&byId(view.slice(2));r?recipe(r,t):view.startsWith('r-')?(view='rezepte',home()):view==='einkauf'?shop():view==='bedarf'?calc():view==='tagebuch'?TB.view():view==='statistik'?ST.view():view==='rezepte'?list():0;scrollTo(0,y)}
 $('#dlg').addEventListener('close',()=>{if(late)setTimeout(refresh,60)});document.addEventListener('focusout',()=>{if(late)setTimeout(refresh,60)});
-window.Kueche={get state(){return S},keep(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}},needDay:null,goals(p){S.kcal[p]=mealGoals(p)},onSave:null,cloud:null,status:t=>say(t),
+window.Kueche={get state(){return S},keep(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}},needDay:null,goals(p){S.kcal[p]=mealGoals(p)},total(d,known){const t=ST.sum(d);if(!t){delete S.totals[d];return}const g=d===dayKey()&&known?dayGoal(me()):S.totals[d]?.g;S.totals[d]={k:t.k,p:t.p,c:t.c,f:t.f,...(g?{g}:{})}},onSave:null,cloud:null,status:t=>say(t),
  changed(){TB.register();if(view.startsWith('r-e')&&!byId(view.slice(2)))view='rezepte';try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}refresh()},
  wipe(){S=structuredClone(FRESH);TB.register();try{localStorage.removeItem(KEY)}catch{}},
  login(a){const was=JSON.stringify(acc);acc=a;for(const p of'LY')if(a?.names?.[p])NAMES[p]=esc(a.names[p]);if(was===JSON.stringify(a))return;accBtn();if(view==='konto'){if(a?.slot)show('rezepte');else account()}else refresh()}};
 
 /* ---------- Navigation ---------- */
-const IC={rezepte:'<path d="M3 11h18a9 9 0 0 1-18 0zM8 7q-2-2 0-4M12 7q-2-2 0-4M16 7q-2-2 0-4"/>',einkauf:'<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>',tagebuch:'<path d="M5 4h13v16H5zM9 4v16M12 9h3M12 13h3"/>',bedarf:'<path d="M6 3h12v18H6zM9 7h6M9 12h1M14 12h1M9 16h1M14 16h1"/>'};
-let view;const nav=()=>{const n=Object.keys(S.cart).length;$('#nav').innerHTML=[['rezepte','Rezepte'],['tagebuch','Tagebuch'],['einkauf','Einkauf'+(n?` (${n})`:'')],['bedarf','Bedarf']].map(([k,t])=>`<button data-go="${k}"${(view===k||k==='rezepte'&&/^(r-|neu|edit-)/.test(view))?' aria-current="page"':''}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>${t}</button>`).join('')};
-function show(v){if(view==='rezepte')homeY=scrollY;const from=view,r=v.startsWith('r-')&&byId(v.slice(2));view=r||['einkauf','bedarf','tagebuch','neu',...cloudOn?['konto']:[]].includes(v)||v.startsWith('edit-')&&S.recipes[v.slice(5)]?v:'rezepte';nav();r?recipe(r):view==='einkauf'?shop():view==='bedarf'?calc():view==='konto'?account():view==='tagebuch'?(from==='tagebuch'||TB.resetDay(),TB.view()):view==='neu'?TB.form():view.startsWith('edit-')?TB.form(view.slice(5)):home();accBtn();scrollTo(0,view==='rezepte'&&from?.startsWith('r-')?homeY:0)}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){show(b.dataset.go);try{location.hash=view}catch{}}});
+const IC={rezepte:'<path d="M3 11h18a9 9 0 0 1-18 0zM8 7q-2-2 0-4M12 7q-2-2 0-4M16 7q-2-2 0-4"/>',einkauf:'<path d="M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0"/>',tagebuch:'<path d="M5 4h13v16H5zM9 4v16M12 9h3M12 13h3"/>',statistik:'<path d="M4 20h16M7 16v-4M12 16V5M17 16V9"/>',bedarf:'<path d="M6 3h12v18H6zM9 7h6M9 12h1M14 12h1M9 16h1M14 16h1"/>'};
+let view;const nav=()=>{const n=Object.keys(S.cart).length;$('#nav').innerHTML=[['rezepte','Rezepte'],['tagebuch','Tagebuch'],['statistik','Statistik'],['einkauf','Einkauf'+(n?` (${n})`:'')],['bedarf','Bedarf']].map(([k,t])=>`<button data-go="${k}"${(view===k||k==='rezepte'&&/^(r-|neu|edit-)/.test(view))?' aria-current="page"':''}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>${t}</button>`).join('')};
+function show(v){if(view==='rezepte')homeY=scrollY;const from=view,r=v.startsWith('r-')&&byId(v.slice(2));view=r||['einkauf','bedarf','tagebuch','statistik','neu',...cloudOn?['konto']:[]].includes(v)||v.startsWith('edit-')&&S.recipes[v.slice(5)]?v:'rezepte';nav();r?recipe(r):view==='einkauf'?shop():view==='bedarf'?calc():view==='konto'?account():view==='tagebuch'?(from==='tagebuch'||TB.resetDay(),TB.view()):view==='statistik'?ST.view():view==='neu'?TB.form():view.startsWith('edit-')?TB.form(view.slice(5)):home();accBtn();scrollTo(0,view==='rezepte'&&from?.startsWith('r-')?homeY:0)}
+document.addEventListener('click',e=>{if(e.target.closest('[data-weigh]'))ST.weigh();const b=e.target.closest('[data-go]');if(b){show(b.dataset.go);try{location.hash=view}catch{}}});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1)||'rezepte';if(h!==view)show(h)});
 show(location.hash.slice(1)||'rezepte');timers();
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

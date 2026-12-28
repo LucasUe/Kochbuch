@@ -14,16 +14,16 @@ function fromOff(code,p){const u=p.nutriments||{},v=k=>{const x=parseFloat(u[k+'
  return{id:'b'+code,code,n:name||'Produkt '+code,m:m.map(x=>x??0),kc:ok?Math.round(kc):0,ok,nut,odd:ok&&Math.abs(calc-kc)>Math.max(45,kc*.3),po:sv>0&&sv<2000?[sv,'Portion']:null,pk:pk>0&&pk<=2000?pk:0}}
 const OFF='https://world.openfoodfacts.org/',OFFF='code,product_name,product_name_de,brands,nutriments,serving_quantity,product_quantity,allergens_tags,traces_tags,ingredients_text,ingredients_text_de';
 
-function Tagebuch({app,S,save,$,$$,fmt,esc,say,me,want,show}){
+function Tagebuch({app,gate,S,save,$,$$,fmt,esc,say,me,want,show}){
  const kcal=f=>f.kc??kc(f.m),uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7),norm=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ß/g,'ss');
  const num=(v,min,max)=>{const x=parseFloat(String(v).replace(',','.'));return isFinite(x)&&x>=min&&x<=max?x:null},r1=x=>Math.round(x*10)/10;
  let day=null;const cur=()=>day||dayKey();
  const list=d=>Object.entries(S().diary[d]||{}).filter(e=>e[1]).sort((a,b)=>a[1].t-b[1].t),sum=d=>list(d).reduce((s,[,e])=>[s[0]+e.k,s[1]+(e.p||0),s[2]+(e.c||0),s[3]+(e.f||0)],[0,0,0,0]);
  const mealNow=(m)=>m==='F'||m==='S'?m:new Date().getHours()<15?'M':'A',slotNow=()=>{const h=new Date().getHours();return h<10?'F':h<15?'M':h<17?'S':h<22?'A':'S'};
- const put=(e,d=cur())=>{const id=uid();(S().diary[d]??={})[id]={...e,t:Date.now()};S().pend[id]=1;save();return id};
+ const put=(e,d=cur())=>{const id=uid();(S().diary[d]??={})[id]={...e,t:Date.now()};save();return id};
 
  /* ---------- Tagesansicht ---------- */
- function view(){const slot=me();if(!slot){app.innerHTML='<div class="w"><div class="top"><h1>Tagebuch</h1><p class="mute">Melde dich an. Dein Tagebuch siehst in der App nur du.</p></div><button class="act" data-go="konto">Anmelden</button></div>';return}
+ function view(){const slot=me();if(!slot)return gate('Tagebuch');
   const d=cur(),today=dayKey(),n=need(S().calc[slot]),goal=n?Math.round(n.goal/10)*10:0,[k,p,c,f]=sum(d),left=goal-k,pct=goal?Math.min(100,k/goal*100):0;
   window.Kueche?.needDay?.(d);
   const label=d===today?'Heute':d===shiftDay(today,-1)?'Gestern':new Date(d+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
@@ -32,7 +32,7 @@ function Tagebuch({app,S,save,$,$$,fmt,esc,say,me,want,show}){
   <div class="diary"><section class="budget">${goal?`<div class="n">${fmt(Math.abs(left))}</div><p>${left>=0?'kcal noch übrig':'kcal über dem Tagesziel'}</p><div class="bar"><i style="width:${pct}%"></i></div><p>${fmt(k)} von ${fmt(goal)} kcal</p>`:`<div class="n">${fmt(k)}</div><p>kcal gegessen</p><button class="act" data-go="bedarf">Tagesziel berechnen</button>`}
   <dl class="mac">${[[p,'Protein'],[c,'Kohlenh.'],[f,'Fett']].map(([v,t])=>`<div><dt>${t}</dt><dd>${fmt(v)} g</dd></div>`).join('')}</dl></section>
   <section>${Object.entries(MEALS).map(([m,t])=>{const L=list(d).filter(([,e])=>e.m===m);return`<div class="meal"><div class="mh"><h2>${t}</h2><span>${L.length?fmt(L.reduce((s,[,e])=>s+e.k,0))+' kcal':''}</span><button class="ghost" data-add="${m}" aria-label="${t}: Essen hinzufügen">Hinzufügen</button></div>${L.map(([id,e])=>`<button class="ent" data-e="${id}"><span>${esc(e.n)}${e.g?`<small>${fmt(e.g)} g</small>`:''}</span><b>${fmt(e.k)} kcal</b></button>`).join('')}</div>`}).join('')}</section>
-  <section class="week"><h2>Diese 7 Tage</h2><div class="cols">${week.map((x,i)=>`<button data-day="${x}"${x===d?' aria-current="date"':''} aria-label="${x}: ${fmt(W[i])} kcal"><span>${W[i]?fmt(W[i]):''}</span><i style="height:${(W[i]/max*110).toFixed(0)}px"${goal&&W[i]>goal?' class="over"':''}></i><small>${new Date(x+'T12:00').toLocaleDateString('de-DE',{weekday:'short'})}</small></button>`).join('')}</div><p class="mute">${log.length?`Im Schnitt ${fmt(log.reduce((a,b)=>a+b,0)/log.length)} kcal an ${log.length===1?'einem eingetragenen Tag':log.length+' eingetragenen Tagen'}${goal?`, Ziel ${fmt(goal)} kcal`:''}.`:'Noch nichts eingetragen.'}</p></section></div></div>`;
+  <section class="week"><div class="headrow"><h2>Diese 7 Tage</h2><div class="row"><button class="ghost" data-weigh>Gewicht eintragen</button><button class="ghost" data-go="statistik">Zur Statistik</button></div></div><div class="cols">${week.map((x,i)=>`<button data-day="${x}"${x===d?' aria-current="date"':''} aria-label="${x}: ${fmt(W[i])} kcal"><span>${W[i]?fmt(W[i]):''}</span><i style="height:${(W[i]/max*110).toFixed(0)}px"${goal&&W[i]>goal?' class="over"':''}></i><small>${new Date(x+'T12:00').toLocaleDateString('de-DE',{weekday:'short'})}</small></button>`).join('')}</div><p class="mute">${log.length?`Im Schnitt ${fmt(log.reduce((a,b)=>a+b,0)/log.length)} kcal an ${log.length===1?'einem eingetragenen Tag':log.length+' eingetragenen Tagen'}${goal?`, Ziel ${fmt(goal)} kcal`:''}.`:'Noch nichts eingetragen.'}</p></section></div></div>`;
   const go=x=>{day=x>=today?null:x;view();scrollTo(0,0)};$('#prev').onclick=()=>go(shiftDay(d,-1));$('#next').onclick=()=>go(shiftDay(d,1));
   $$('[data-day]').forEach(e=>e.onclick=()=>e.dataset.day<=today&&go(e.dataset.day));$$('[data-add]').forEach(e=>e.onclick=()=>pick({meal:e.dataset.add}));$$('[data-e]').forEach(e=>e.onclick=()=>edit(d,e.dataset.e))}
 
@@ -79,7 +79,7 @@ function Tagebuch({app,S,save,$,$$,fmt,esc,say,me,want,show}){
   if(f.nut&&$(`#n-h option[value="${f.nut}"]`))$('#n-h').value=f.nut;
   $('#d-ok').onclick=()=>{const n=$('#n-n').value.trim(),K=num($('#n-k').value,0,905),m=['p','c','f'].map(k=>num($('#n-'+k).value,0,100)),b=num($('#n-b').value||0,0,100)??0;
    if(!n||K===null||m.includes(null)||m[0]+m[1]+m[2]>101){$('#d-e').textContent=!n?'Gib einen Namen ein.':m.includes(null)||K===null?'kcal, Protein, Kohlenhydrate und Fett werden gebraucht.':'Protein, Kohlenhydrate und Fett ergeben zusammen mehr als 100 g.';return}
-   const id=uid(),o=num($('#n-o').value,1,2000),x={n,m:[...m,b],kc:Math.round(K),nut:$('#n-h').value,...(o?{po:[o,'Portion']}:{}),...(f.code?{code:f.code}:{}),t:Date.now()};S().foods[id]=x;S().pend[id]=1;save();amount({...x,id,own:1},opt,back)}}
+   const id=uid(),o=num($('#n-o').value,1,2000),x={n,m:[...m,b],kc:Math.round(K),nut:$('#n-h').value,...(o?{po:[o,'Portion']}:{}),...(f.code?{code:f.code}:{}),t:Date.now()};S().foods[id]=x;save();amount({...x,id,own:1},opt,back)}}
 
  /* ---------- Barcode ---------- */
  let lib;const load=()=>lib??=new Promise((ok,no)=>{const s=document.createElement('script');s.src='scanner.js';s.onload=ok;s.onerror=()=>{lib=null;s.remove();no()};document.head.append(s)});
@@ -131,7 +131,7 @@ function Tagebuch({app,S,save,$,$$,fmt,esc,say,me,want,show}){
   $('#r-ing').onclick=e=>{const b=e.target.closest('[data-z]');if(!b)return;const i=+b.dataset.z,x=z.ing[i];box(esc(x.n),`<label class="f" for="d-g">Menge in g, für alle Portionen<input id="d-g" type="text" inputmode="decimal" value="${String(x.g).replace('.',',')}"></label><button class="act big" id="d-ok">Übernehmen</button><button class="lk" id="d-del">Zutat entfernen</button>`);$('#d-ok').onclick=()=>{const g=num($('#d-g').value,.1,9999);if(g){x.g=r1(g);keep();dlg.close();ing()}};$('#d-del').onclick=()=>{z.ing.splice(i,1);keep();dlg.close();ing()}};
   $('#r-no').onclick=()=>{S().draft=null;save();show(old?'r-e'+id:'rezepte')};
   $('#r-ok').onclick=()=>{const n=z.n.trim(),por=num(z.por,1,20),time=num(z.time,1,600),err=!n?'Gib dem Rezept einen Namen.':!z.ing.length?'Füg mindestens eine Zutat hinzu.':!por?'Portionen: eine Zahl von 1 bis 20.':!time?'Zeit: eine Zahl von 1 bis 600.':'';$('#r-e').textContent=err;if(err)return;
-   const nid=id||uid();S().recipes[nid]={n,meal:z.meal,por,time,ai:!!z.ai,note:z.note.trim(),spice:z.spice.trim(),ing:z.ing,steps:z.steps.split('\n').map(s=>s.trim().replace(/^\d+[.)]\s*/,'')).filter(Boolean),t:old?.t||Date.now()};if(!id)S().pend[nid]=1;S().draft=null;save();register();show('r-e'+nid);say('Rezept gespeichert')};
+   const nid=id||uid();S().recipes[nid]={n,meal:z.meal,por,time,ai:!!z.ai,note:z.note.trim(),spice:z.spice.trim(),ing:z.ing,steps:z.steps.split('\n').map(s=>s.trim().replace(/^\d+[.)]\s*/,'')).filter(Boolean),t:old?.t||Date.now()};S().draft=null;save();register();show('r-e'+nid);say('Rezept gespeichert')};
   if(old){let sure=0;$('#r-del').onclick=e=>{if(!sure){sure=1;e.target.textContent='Wirklich löschen? Es verschwindet für euch beide.';return}delete S().recipes[id];delete S().cart['e'+id];delete S().fav['e'+id];S().draft=null;save();register();show('rezepte');say('Rezept gelöscht')}}}
- return{view,form,register,eat,slotNow,resetDay:()=>day=null}}
+ return{box,view,form,register,eat,slotNow,resetDay:()=>day=null}}
 if(typeof module!=='undefined')module.exports={fromOff,validEan,shiftDay};
