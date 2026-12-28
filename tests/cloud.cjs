@@ -10,6 +10,8 @@ const J=async(u,m='GET',b,t)=>{const r=await fetch(u,{method:m,headers:{'content
  await fetch(FS.replace('/v1/','/emulator/v1/').replace(/\/$/,''),{method:'DELETE'}); // leere Testdatenbank
  const U={};for(const n of['a','b','x'])U[n]=(await J(AU,'POST',{email:n+'@test.de',password:'geheim123',returnSecureToken:true})).j;
  for(const[n,name,platz]of[['a','Anna','L'],['b','Ben','Y']])await J(FS+'mitglieder/'+U[n].localId,'PATCH',{fields:{name:{stringValue:name},platz:{stringValue:platz}}},'owner');
+ // altes gemeinsames Rezept aus der Zeit vor den Verbindungen
+ await J(FS+'haushalt/rezepte','PATCH',{fields:{r:{mapValue:{fields:{alt1:{mapValue:{fields:{n:{stringValue:'Altes Rezept'},meal:{stringValue:'H'},por:{integerValue:'1'},time:{integerValue:'10'},ing:{arrayValue:{values:[{mapValue:{fields:{n:{stringValue:'Ei'},g:{integerValue:'100'},m:{arrayValue:{values:[12,1,10,0].map(x=>({integerValue:''+x}))}}}}}]}}}}}}}}}},'owner');
  const b=await chromium.launch(),errs=[];
  const phone=async()=>{const c=await b.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.setDefaultTimeout(9000);await p.goto('http://localhost:5055/');return p};
  const login=async(p,n,pw='geheim123')=>{await p.tap('#acc');await p.fill('#l-m',n+'@test.de');await p.fill('#l-p',pw);await p.tap('#lf .act')};
@@ -19,6 +21,7 @@ const J=async(u,m='GET',b,t)=>{const r=await fetch(u,{method:m,headers:{'content
  await login(A,'a','falsch99');await A.waitForFunction(()=>/stimmt nicht/.test(document.querySelector('#lerr').textContent));ok('falsches Passwort wird abgelehnt',1);
  await A.fill('#l-p','geheim123');await A.tap('#lf .act');await A.waitForFunction(()=>document.querySelector('#acc').textContent==='Anna');
  await login(B,'b');await B.waitForFunction(()=>document.querySelector('#acc').textContent==='Ben');ok('beide sind angemeldet, Namen kommen aus der Datenbank',1);
+ for(const p of[A,B])await p.waitForFunction(()=>Kueche.state.partner&&(Kueche.state.recipes.alt1||Kueche.state.fremd.alt1));ok('bisheriges Paar bleibt verbunden, altes Rezept gehört nur Konto 1',await A.evaluate(()=>!!Kueche.state.recipes.alt1)&&await B.evaluate(()=>!Kueche.state.recipes.alt1&&Kueche.state.partner.name==='Anna'));
  const row=async p=>{await go(p,'einkauf');await p.waitForSelector('[data-got]')};
  await go(A,'r-tajine');await A.tap('#add');await go(B,'r-linsencurry');if(!await B.locator('#add').count())await go(B,await B.evaluate(()=>{location.hash='rezepte';return document.querySelectorAll('.card')[1].dataset.go}));await B.tap('#add');await A.waitForTimeout(1200);
  const carts=await Promise.all([A,B].map(p=>p.evaluate(()=>Object.keys(Kueche.state.cart))));ok('getrennte Einkaufslisten: '+carts.join(' / '),carts[0].join()==='tajine'&&carts[1].length===1&&carts[1][0]!=='tajine');
@@ -38,7 +41,7 @@ const J=async(u,m='GET',b,t)=>{const r=await fetch(u,{method:m,headers:{'content
  await A.waitForTimeout(700);const tk=n=>U[n].idToken,dn=async(n,t)=>(await J(FS+n,'GET',0,t)).s;
  ok('Gewicht liegt im eigenen Bereich',(await J(FS+'privat/'+U.a.localId,'GET',0,tk('a'))).j.fields.calc.mapValue.fields.w.stringValue==='80');
  ok('Server verweigert dem anderen den privaten Bereich',await dn('privat/'+U.a.localId,tk('b'))===403);
- for(const d of['haushalt/ziele','privat/'+U.a.localId+'/listen/einkauf','mitglieder/'+U.a.localId,'privat/'+U.x.localId])ok('Fremder darf nicht lesen: '+d.split('/')[0],await dn(d,tk('x'))===403);
+ for(const d of['haushalt/ziele','ziele/'+U.a.localId,'rezepte/'+U.a.localId,'links/'+U.a.localId,'privat/'+U.a.localId+'/listen/einkauf','mitglieder/'+U.a.localId,'privat/'+U.x.localId])ok('Fremder darf nicht lesen: '+d.split('/')[0],await dn(d,tk('x'))===403);
  ok('ohne Login kein Zugriff',await dn('haushalt/ziele')===403);
  for(const n of['a','x'])ok('niemand kann sich selbst freischalten: '+n,(await J(FS+'mitglieder/'+U[n].localId,'PATCH',{fields:{name:{stringValue:'z'}}},tk(n))).s===403);
  // Tagebuch und eigene Rezepte
@@ -48,10 +51,13 @@ const J=async(u,m='GET',b,t)=>{const r=await fetch(u,{method:m,headers:{'content
  ok('Server verweigert fremde Einkaufsliste',await dn('privat/'+U.a.localId+'/listen/einkauf',tk('b'))===403);
  ok('Server verweigert fremdes Tagebuch',await dn('privat/'+U.a.localId+'/tage/'+day,tk('b'))===403&&await dn('privat/'+U.a.localId+'/tage/'+day,tk('x'))===403);
  const mk=(p,id,n)=>p.evaluate(([id,n])=>{Kueche.state.recipes[id]={n,meal:'H',por:1,time:10,ai:false,note:'',spice:'',ing:[{n:'Ei',m:[12,1,10,0],g:100}],steps:['x'],t:1};Kueche.state.pend[id]=1;Kueche.onSave()},[id,n]);
- await Promise.all([mk(A,'ra','VonAnna'),mk(B,'rb','VonBen')]);for(const p of[A,B])await p.waitForFunction(()=>Kueche.state.recipes.ra&&Kueche.state.recipes.rb);ok('gleichzeitig angelegte Rezepte kommen bei beiden an',1);
- await A.evaluate(()=>{delete Kueche.state.recipes.rb;Kueche.onSave()});await B.waitForFunction(()=>!Kueche.state.recipes.rb&&Kueche.state.recipes.ra);await B.reload();await B.waitForFunction(()=>document.querySelector('#acc').textContent==='Ben');await B.waitForTimeout(900);ok('gelöschtes Rezept kommt nicht zurück',await B.evaluate(()=>!Kueche.state.recipes.rb&&!!Kueche.state.recipes.ra));
+ await Promise.all([mk(A,'ra','VonAnna'),mk(B,'rb','VonBen')]);for(const p of[A,B])await p.waitForFunction(()=>(r=>r.ra&&r.rb)({...Kueche.state.fremd,...Kueche.state.recipes}));ok('gleichzeitig angelegte Rezepte kommen bei beiden an',1);
+ ok('Rezept gehört, wer es angelegt hat',await A.evaluate(()=>!Kueche.state.recipes.rb&&!!Kueche.state.fremd.rb));await B.evaluate(()=>{delete Kueche.state.recipes.rb;Kueche.onSave()});await A.waitForFunction(()=>!Kueche.state.fremd.rb&&Kueche.state.recipes.ra);await B.reload();await B.waitForFunction(()=>document.querySelector('#acc').textContent==='Ben');await B.waitForTimeout(900);ok('gelöschtes Rezept kommt nicht zurück',await B.evaluate(()=>!Kueche.state.recipes.rb&&!!Kueche.state.fremd.ra));
  const old='2020-01-02';await J(FS+'privat/'+U.a.localId+'/tage/'+old,'PATCH',{fields:{d:{stringValue:old},e:{mapValue:{fields:{q:{mapValue:{fields:{n:{stringValue:'Alt'},k:{integerValue:'100'},m:{stringValue:'F'},t:{integerValue:'1'}}}}}}}}},'owner');await A.evaluate(d=>Kueche.needDay(d),old);await A.waitForFunction(d=>Kueche.state.diary[d]?.q,old);ok('ältere Tage werden nachgeladen',1);
  await login(X,'x');await X.waitForFunction(()=>/nicht freigeschaltet/.test(document.body.innerText));ok('Fremder sieht nur einen Hinweis',1);
+ // Handy mit altem Datenstand: gemeinsame Rezepte liegen lokal, noch ohne Besitzer
+ await B.context().addInitScript(()=>{if(sessionStorage.alt)return;sessionStorage.alt=1;const k='unsere-kueche-2',o=JSON.parse(localStorage.getItem(k));if(!o)return;delete o.v;o.recipes={...o.fremd,...o.recipes};for(const x of['fremd','partner','alt','imp'])delete o[x];localStorage.setItem(k,JSON.stringify(o))});
+ await B.reload();await B.waitForFunction(()=>document.querySelector('#acc').textContent==='Ben'&&Kueche.state.fremd.alt1);await B.waitForTimeout(900);const rb=(await J(FS+'rezepte/'+U.b.localId,'GET',0,tk('b'))).j.fields?.r?.mapValue?.fields||{};ok('Umstieg vom alten Stand: nichts doppelt, alles sichtbar',!rb.alt1&&!rb.ra&&await B.evaluate(()=>Kueche.state.fremd.ra&&!Kueche.state.recipes.ra&&Kueche.state.diary&&Object.values(Kueche.state.diary).flatMap(Object.values).length===1));
  await A.reload();await A.waitForFunction(()=>document.querySelector('#acc').textContent==='Anna'&&Kueche.state.calc.L.w==='80');ok('bleibt nach Neustart angemeldet',1);
  const off=await b.newContext();const O=await off.newPage();await O.goto('http://localhost:5055/');await O.evaluate(()=>navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready));await O.waitForTimeout(800);await off.setOffline(true);await O.reload();ok('App startet offline',await O.locator('.card').count()===70);
  await A.tap('#acc');await Promise.all([A.waitForEvent('load'),A.tap('#out')]);await A.waitForFunction(()=>window.Kueche&&document.querySelector('#acc')?.textContent==='Anmelden');ok('Abmelden löscht persönliche Daten vom Gerät',await A.evaluate(()=>!Kueche.state.calc.L.w&&!Object.keys(Kueche.state.cart).length&&!Object.keys(Kueche.state.diary).length));

@@ -110,14 +110,15 @@ function Tagebuch({app,gate,S,save,$,$$,fmt,esc,say,me,want,show}){
  const ART4={};for(const r of RECIPES)for(const c of r.comps){const k=Object.entries(c.i).sort((a,b)=>b[1]-a[1])[0]?.[0];if(ART[c.art]&&!ART4[k])ART4[k]=c.art}
  const artOf=(z,g)=>g<12?'none':ART4[z.k]||(z.m[0]>=12?'chunk':z.m[1]>=12?'grain':z.m[2]>=20?'none':'salad');
  function register(){for(let i=RECIPES.length;i--;)if(RECIPES[i].own)RECIPES.splice(i,1);for(const k in FOOD)if(FOOD[k].own)delete FOOD[k];
-  for(const[id,z]of Object.entries(S().recipes)){if(!z||!Array.isArray(z.ing)||!z.ing.length)continue;const por=z.por||1;
+  const P=S().partner,von=id=>S().recipes[id]?'':S().fremd[id]&&P?esc(P.name):'uns beiden';
+  for(const[id,z]of Object.entries({...S().alt,...S().fremd,...S().recipes})){if(!z||!Array.isArray(z.ing)||!z.ing.length)continue;const por=z.por||1;
    const comps=z.ing.map((x,i)=>{let k=x.k&&FOOD[x.k]?x.k:'u'+id+i;if(k!==x.k)FOOD[k]={own:1,n:esc(x.n),cat:'V',m:x.m,u:0,f:x.nut&&x.nut!=='nein'?'h':''};const g=x.g/por;return{id:'c'+i,n:FOOD[k].n,role:'a',art:artOf(x,g),out:1,i:{[k]:g}}});
-   const t=+z.time||30,r={id:'e'+id,own:id,raw:z.n,name:esc(z.n),lead:esc(z.note||'Eigenes Rezept'),meal:'FHS'.includes(z.meal)&&z.meal?z.meal:'H',prot:'Eigenes Rezept',carb:'Eigenes Rezept',spice:z.spice?esc(z.spice).split(/\s*[,\n]\s*/).filter(Boolean):[],comps,
+   const t=+z.time||30,r={id:'e'+id,own:id,von:von(id),raw:z.n,name:esc(z.n),lead:esc(z.note||'Eigenes Rezept'),meal:'FHS'.includes(z.meal)&&z.meal?z.meal:'H',prot:'Eigenes Rezept',carb:'Eigenes Rezept',spice:z.spice?esc(z.spice).split(/\s*[,\n]\s*/).filter(Boolean):[],comps,
     steps:(z.steps||[]).map((s,i)=>({h:'Schritt '+(i+1),t:esc(s).replace(/\{/g,'&#123;'),a:0,p:0,l:'',w:0})),pl:{S:[],total:t,active:t},nut:z.ing.some(x=>x.nut==='ja'||x.nut==='hasel'),col:'#5c2a70',ink:'#fff'};
    const m=macros(r,factors(r,0)),K=kc(m)||1;r.diet=[...(z.ai?['ai']:[]),...(m[0]*4/K>=.28&&m[1]*4/K<=.45?['hp']:[])];const C=COLS[(id.charCodeAt(id.length-1)+id.length)%COLS.length];[r.col,r.ink]=C;RECIPES.unshift(r)}}
  function form(id){const old=id&&S().recipes[id];let z=S().draft&&S().draft.id===(id||'')?S().draft:{id:id||'',n:'',meal:'H',por:2,time:30,ai:false,note:'',spice:'',ing:[],...(old?JSON.parse(JSON.stringify(old)):{}),steps:(old?.steps||[]).join('\n')};
   const keep=()=>{S().draft=z;save()};
-  app.innerHTML=`<div class="w"><div class="top"><h1>${old?'Rezept bearbeiten':'Neues Rezept'}</h1><p class="mute">Das Rezept seht ihr beide.</p></div><div class="rform">
+  app.innerHTML=`<div class="w"><div class="top"><h1>${old?'Rezept bearbeiten':'Neues Rezept'}</h1><p class="mute">${S().partner?esc(S().partner.name)+' sieht das Rezept auch.':'Das Rezept siehst nur du.'}</p></div><div class="rform">
   <label class="f" for="r-n">Name<input id="r-n" type="text" maxlength="90"></label><div class="fields"><label class="f" for="r-meal">Art<select id="r-meal"><option value="F">Frühstück</option><option value="H">Hauptgericht</option><option value="S">Snack</option></select></label><label class="f" for="r-por">Reicht für … Portionen<input id="r-por" type="number" inputmode="numeric" min="1" max="20"></label><label class="f" for="r-time">Zeit in Minuten<input id="r-time" type="number" inputmode="numeric" min="1" max="600"></label></div>
   <h2>Zutaten</h2><div id="r-ing" class="hits"></div><button class="act" id="r-add">Zutat hinzufügen</button><div class="sumup" id="r-sum"></div>
   <label class="f" for="r-spice">Gewürze, mit Komma getrennt (optional)<input id="r-spice" type="text" maxlength="300"></label>
@@ -132,6 +133,8 @@ function Tagebuch({app,gate,S,save,$,$$,fmt,esc,say,me,want,show}){
   $('#r-no').onclick=()=>{S().draft=null;save();show(old?'r-e'+id:'rezepte')};
   $('#r-ok').onclick=()=>{const n=z.n.trim(),por=num(z.por,1,20),time=num(z.time,1,600),err=!n?'Gib dem Rezept einen Namen.':!z.ing.length?'Füg mindestens eine Zutat hinzu.':!por?'Portionen: eine Zahl von 1 bis 20.':!time?'Zeit: eine Zahl von 1 bis 600.':'';$('#r-e').textContent=err;if(err)return;
    const nid=id||uid();S().recipes[nid]={n,meal:z.meal,por,time,ai:!!z.ai,note:z.note.trim(),spice:z.spice.trim(),ing:z.ing,steps:z.steps.split('\n').map(s=>s.trim().replace(/^\d+[.)]\s*/,'')).filter(Boolean),t:old?.t||Date.now()};S().draft=null;save();register();show('r-e'+nid);say('Rezept gespeichert')};
-  if(old){let sure=0;$('#r-del').onclick=e=>{if(!sure){sure=1;e.target.textContent='Wirklich löschen? Es verschwindet für euch beide.';return}delete S().recipes[id];delete S().cart['e'+id];delete S().fav['e'+id];S().draft=null;save();register();show('rezepte');say('Rezept gelöscht')}}}
- return{box,view,form,register,eat,slotNow,resetDay:()=>day=null}}
+  if(old){let sure=0;$('#r-del').onclick=e=>{if(!sure){sure=1;e.target.textContent='Wirklich löschen?'+(S().partner?' Es verschwindet auch bei '+S().partner.name+'.':'');return}delete S().recipes[id];delete S().cart['e'+id];delete S().fav['e'+id];S().draft=null;save();register();show('rezepte');say('Rezept gelöscht')}}}
+ // Rezept der verbundenen Person als eigenes übernehmen
+ const copy=id=>{const n=uid();S().recipes[n]={...JSON.parse(JSON.stringify(S().fremd[id]||S().alt[id])),t:Date.now()};save();register();return n};
+ return{box,copy,view,form,register,eat,slotNow,resetDay:()=>day=null}}
 if(typeof module!=='undefined')module.exports={fromOff,validEan,shiftDay};

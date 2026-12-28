@@ -1,19 +1,43 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
+    function ich() { return request.auth.uid; }
+    function dok(sammlung, id) { return get(/databases/$(db)/documents/$(sammlung)/$(id)).data; }
     // Mitglied ist nur, für wen in der Firebase-Konsole ein Dokument mitglieder/<Nutzer-UID> angelegt wurde.
     function mitglied() {
       return request.auth != null && exists(/databases/$(db)/documents/mitglieder/$(request.auth.uid));
+    }
+    // Verbunden sind zwei Personen nur, wenn beide aufeinander zeigen.
+    function verbunden(uid) {
+      return dok('links', ich()).an == uid && dok('links', uid).an == ich();
     }
     match /mitglieder/{uid} {
       allow read: if mitglied();
       allow write: if false;
     }
-    // Gemeinsam: Einkaufsliste und kcal-Ziele (für die zwei Portionsgrößen)
-    match /haushalt/{dok} {
-      allow read, write: if mitglied();
+    // links/<uid> = { an: <uid der gewünschten Person oder leer> }
+    match /links/{uid} {
+      allow read: if mitglied() && (uid == ich() || resource.data.an == ich());
+      allow create, update: if mitglied() && uid == ich()
+        && request.resource.data.keys().hasOnly(['an']) && request.resource.data.an is string && request.resource.data.an != ich()
+        && (request.resource.data.an == '' || exists(/databases/$(db)/documents/mitglieder/$(request.resource.data.an)));
+      // Ablehnen oder trennen: Wer angefragt wurde, darf die Anfrage der anderen Person nur leeren.
+      allow update: if mitglied() && resource.data.an == ich() && request.resource.data == {'an': ''};
     }
-    // Privat: Gewicht, Favoriten, später das Tagebuch. Auch der andere kann das nicht lesen.
+    // kcal-Ziele und eigene Rezepte: schreiben nur ich, lesen auch die verbundene Person
+    match /ziele/{uid} {
+      allow read: if mitglied() && (uid == ich() || verbunden(uid));
+      allow write: if mitglied() && uid == ich();
+    }
+    match /rezepte/{uid} {
+      allow read: if mitglied() && (uid == ich() || verbunden(uid));
+      allow write: if mitglied() && uid == ich();
+    }
+    // Alter gemeinsamer Bereich, nur für die ersten zwei Konten (ihr Mitglieds-Dokument hat mehr als ein Feld).
+    match /haushalt/{name} {
+      allow read, write: if mitglied() && dok('mitglieder', ich()).keys().size() > 1;
+    }
+    // Privat: Tagebuch, Gewicht, Einkaufsliste, Favoriten. Auch eine verbundene Person kann das nicht lesen.
     match /privat/{uid}/{rest=**} {
       allow read, write: if mitglied() && request.auth.uid == uid;
     }
