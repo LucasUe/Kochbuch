@@ -1,0 +1,41 @@
+// Läuft gegen die Firebase-Emulatoren: zwei Mitglieder, ein Fremder
+const{chromium}=require('playwright'),http=require('http'),fs=require('fs'),path=require('path'),assert=require('assert');
+const D=path.join(__dirname,'..'),P='demo-kueche',FS=`http://127.0.0.1:8080/v1/projects/${P}/databases/(default)/documents/`,AU='http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=x';
+const T={html:'text/html',js:'text/javascript',css:'text/css',png:'image/png',woff2:'font/woff2',webmanifest:'application/manifest+json'};
+const ok=(n,c)=>{assert(c,n);console.log('ok  '+n)};
+const J=async(u,m='GET',b,t)=>{const r=await fetch(u,{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});return{s:r.status,j:await r.json().catch(()=>0)}};
+(async()=>{
+ const srv=http.createServer((q,r)=>{let f=q.url.split('?')[0];if(f==='/')f='/index.html';if(f==='/config.js'){r.setHeader('content-type',T.js);return r.end(`window.FIREBASE={apiKey:'x',projectId:'${P}',authDomain:'x',appId:'x',emulator:true}`)}
+  fs.readFile(path.join(D,f),(e,b)=>{if(e){r.statusCode=404;return r.end()}r.setHeader('content-type',T[f.split('.').pop()]||'text/plain');r.end(b)})}).listen(5055);
+ const U={};for(const n of['a','b','x'])U[n]=(await J(AU,'POST',{email:n+'@test.de',password:'geheim123',returnSecureToken:true})).j;
+ for(const[n,name,platz]of[['a','Anna','L'],['b','Ben','Y']])await J(FS+'mitglieder/'+U[n].localId,'PATCH',{fields:{name:{stringValue:name},platz:{stringValue:platz}}},'owner');
+ const b=await chromium.launch(),errs=[];
+ const phone=async()=>{const c=await b.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));p.setDefaultTimeout(9000);await p.goto('http://localhost:5055/');return p};
+ const login=async(p,n,pw='geheim123')=>{await p.tap('#acc');await p.fill('#l-m',n+'@test.de');await p.fill('#l-p',pw);await p.tap('#lf .act')};
+ const go=(p,v)=>p.evaluate(v=>location.hash=v,v),st=(p,f)=>p.waitForFunction(f);
+ try{
+ const[A,B,X]=await Promise.all([phone(),phone(),phone()]);
+ await login(A,'a','falsch99');await A.waitForFunction(()=>/stimmt nicht/.test(document.querySelector('#lerr').textContent));ok('falsches Passwort wird abgelehnt',1);
+ await A.fill('#l-p','geheim123');await A.tap('#lf .act');await A.waitForFunction(()=>document.querySelector('#acc').textContent==='Anna');
+ await login(B,'b');await B.waitForFunction(()=>document.querySelector('#acc').textContent==='Ben');ok('beide sind angemeldet, Namen kommen aus der Datenbank',1);
+ await go(A,'r-tajine');await A.tap('#add');await B.waitForFunction(()=>Kueche.state.cart.tajine);await go(B,'einkauf');await B.waitForSelector('[data-got]');ok('Einkaufsliste kommt beim anderen an',1);
+ await go(A,'einkauf');await A.waitForSelector('[data-got]');await Promise.all([A.locator('[data-got]').nth(0).tap(),B.locator('[data-got]').nth(1).tap()]);
+ await Promise.all([A,B].map(p=>p.waitForFunction(()=>document.querySelectorAll('[data-got]:checked').length===2)));ok('gleichzeitiges Abhaken geht nicht verloren',1);
+ await A.locator('[data-got]').nth(0).tap();await B.waitForFunction(()=>document.querySelectorAll('[data-got]:checked').length===1);ok('Haken entfernen kommt an',1);
+ await go(A,'bedarf');ok('jeder sieht nur seinen eigenen Rechner',await A.locator('[data-p]').count()===1);
+ for(const[k,v]of[['w','80'],['h','180'],['a','30']])await A.fill('#c-'+k,v);await A.selectOption('#c-s','m');await A.tap('#use');const goal=await A.evaluate(()=>Kueche.state.kcal.L.H);
+ await B.waitForFunction(g=>Kueche.state.kcal.L.H===g,goal);ok('kcal-Ziel ist beim anderen angekommen ('+goal+')',1);ok('Gewicht ist beim anderen nicht sichtbar',await B.evaluate(()=>!Kueche.state.calc.L.w));
+ await A.waitForTimeout(700);const tk=n=>U[n].idToken,dn=async(n,t)=>(await J(FS+n,'GET',0,t)).s;
+ ok('Gewicht liegt im eigenen Bereich',(await J(FS+'privat/'+U.a.localId,'GET',0,tk('a'))).j.fields.calc.mapValue.fields.w.stringValue==='80');
+ ok('Server verweigert dem anderen den privaten Bereich',await dn('privat/'+U.a.localId,tk('b'))===403);
+ for(const d of['haushalt/einkauf','mitglieder/'+U.a.localId,'privat/'+U.x.localId])ok('Fremder darf nicht lesen: '+d.split('/')[0],await dn(d,tk('x'))===403);
+ ok('ohne Login kein Zugriff',await dn('haushalt/einkauf')===403);
+ for(const n of['a','x'])ok('niemand kann sich selbst freischalten: '+n,(await J(FS+'mitglieder/'+U[n].localId,'PATCH',{fields:{name:{stringValue:'z'}}},tk(n))).s===403);
+ await login(X,'x');await X.waitForFunction(()=>/nicht freigeschaltet/.test(document.body.innerText));ok('Fremder sieht nur einen Hinweis',1);
+ await A.reload();await A.waitForFunction(()=>document.querySelector('#acc').textContent==='Anna'&&Kueche.state.calc.L.w==='80');ok('bleibt nach Neustart angemeldet',1);
+ const off=await b.newContext();const O=await off.newPage();await O.goto('http://localhost:5055/');await O.evaluate(()=>navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready));await O.waitForTimeout(800);await off.setOffline(true);await O.reload();ok('App startet offline',await O.locator('.card').count()===70);
+ await A.tap('#acc');await Promise.all([A.waitForEvent('load'),A.tap('#out')]);await A.waitForFunction(()=>window.Kueche&&document.querySelector('#acc')?.textContent==='Anmelden');ok('Abmelden löscht persönliche Daten vom Gerät',await A.evaluate(()=>!Kueche.state.calc.L.w&&!Object.keys(Kueche.state.cart).length));
+ await login(A,'a');await A.waitForFunction(()=>Kueche.state.calc.L.w==='80'&&Kueche.state.cart.tajine);ok('nach neuem Login sind die Daten wieder da',1);
+ ok('keine Skriptfehler '+errs.join(),!errs.length);
+ }catch(e){for(const c of b.contexts())for(const p of c.pages())console.log('--',(await p.innerText('body')).slice(0,300).replace(/\n+/g,' | '));console.log(errs);for(const c of b.contexts())for(const p of c.pages())console.log('STATE',await p.evaluate(()=>JSON.stringify([Kueche.state.got,document.querySelectorAll('[data-got]:checked').length,document.activeElement.outerHTML.slice(0,80)])));console.log('DB',JSON.stringify((await J(FS+'haushalt/einkauf','GET',0,'owner')).j.fields?.got));throw e}finally{await b.close();srv.close()}
+})().catch(e=>{console.error('FEHLER',e.stack.slice(0,900));process.exit(1)});

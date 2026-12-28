@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // Mitglied ist nur, für wen in der Firebase-Konsole ein Dokument mitglieder/<Nutzer-UID> angelegt wurde.
+    function mitglied() {
+      return request.auth != null && exists(/databases/$(db)/documents/mitglieder/$(request.auth.uid));
+    }
+    match /mitglieder/{uid} {
+      allow read: if mitglied();
+      allow write: if false;
+    }
+    // Gemeinsam: Einkaufsliste und kcal-Ziele (für die zwei Portionsgrößen)
+    match /haushalt/{dok} {
+      allow read, write: if mitglied();
+    }
+    // Privat: Gewicht, Favoriten, später das Tagebuch. Auch der andere kann das nicht lesen.
+    match /privat/{uid}/{rest=**} {
+      allow read, write: if mitglied() && request.auth.uid == uid;
+    }
+  }
+}

@@ -1,0 +1,47 @@
+// Login und Synchronisierung. Wird von build.mjs zusammen mit dem Firebase-SDK zu cloud.js gebündelt.
+import{initializeApp}from'firebase/app';
+import{initializeAuth,browserLocalPersistence,indexedDBLocalPersistence,onAuthStateChanged,signInWithEmailAndPassword,sendPasswordResetEmail,signOut,connectAuthEmulator}from'firebase/auth';
+import{initializeFirestore,persistentLocalCache,persistentMultipleTabManager,connectFirestoreEmulator,doc,collection,onSnapshot,setDoc,deleteField,waitForPendingWrites,terminate,clearIndexedDbPersistence}from'firebase/firestore';
+
+const cfg=window.FIREBASE,K=window.Kueche;
+if(cfg&&K){
+const app=initializeApp(cfg),auth=initializeAuth(app,{persistence:[indexedDBLocalPersistence,browserLocalPersistence]});
+const db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+if(cfg.emulator){connectAuthEmulator(auth,'http://127.0.0.1:9099',{disableWarnings:true});connectFirestoreEmulator(db,'127.0.0.1',8080)}
+
+const isMap=x=>x&&typeof x==='object'&&!Array.isArray(x),same=(a,b)=>JSON.stringify(sort(a))===JSON.stringify(sort(b));
+const sort=x=>isMap(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,sort(x[k])])):x;
+// Nur geänderte Felder schreiben, damit ihr euch beim gleichzeitigen Abhaken nicht überschreibt
+function diff(a,b){const o={};for(const k in b){if(isMap(b[k])&&isMap(a[k])){const d=diff(a[k],b[k]);if(d)o[k]=d}else if(!same(a[k],b[k]))o[k]=b[k]}for(const k in a)if(!(k in b))o[k]=deleteField();return Object.keys(o).length?o:null}
+const copy=x=>JSON.parse(JSON.stringify(x)),on=o=>Object.fromEntries(Object.entries(o||{}).filter(e=>e[1]));
+
+let parts=[],stops=[],timer,me=null;
+const flush=()=>{clearTimeout(timer);timer=0;for(const p of parts)if(p.base){const now=copy(p.get(K.state)),d=diff(p.base,now);if(d){p.base=now;setDoc(p.ref,d,{merge:true}).catch(e=>K.status('Speichern hat nicht geklappt: '+e.code))}}};
+K.onSave=()=>{if(me){clearTimeout(timer);timer=setTimeout(flush,350)}};
+addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>document.hidden&&flush());
+
+function start(user,slot){me=user.uid;
+ parts=[{ref:doc(db,'haushalt/einkauf'),get:S=>({cart:S.cart,got:on(S.got)}),set:(S,d)=>{S.cart=d.cart||{};S.got=d.got||{}}},
+  {ref:doc(db,'haushalt/ziele'),get:S=>({kcal:S.kcal}),set:(S,d)=>{for(const p of'LY')S.kcal[p]={...S.kcal[p],...d.kcal?.[p]}}},
+  {ref:doc(db,'privat/'+me),get:S=>({fav:on(S.fav),calc:S.calc[slot]}),set:(S,d)=>{S.fav=d.fav||{};S.calc[slot]=d.calc||{}}}];
+ for(const p of parts)stops.push(onSnapshot(p.ref,s=>{
+  if(!s.exists()){if(!s.metadata.fromCache&&!p.base){p.base={};flush()}return} // erster Login: Stand dieses Geräts hochladen
+  if(p.base)flush();const shown=copy(p.get(K.state));p.set(K.state,s.data());p.base=copy(p.get(K.state));
+  if(!same(shown,p.base))K.changed() // neu zeichnen nur, wenn sich gegenüber der Anzeige etwas geändert hat
+ },e=>K.status('Keine Verbindung zu euren Daten: '+e.code)))}
+
+const stop=()=>{stops.forEach(f=>f());stops=[];parts=[];me=null};
+onAuthStateChanged(auth,user=>{stop();if(!user)return K.login(null);
+ K.login({email:user.email,wait:true});let slot;
+ stops.push(onSnapshot(collection(db,'mitglieder'),q=>{const M={};q.forEach(d=>M[d.id]=d.data());const m=M[user.uid];
+  if(!m){if(!q.metadata.fromCache)K.login({email:user.email,denied:true});return}
+  const names={};for(const x of Object.values(M))if(x.platz==='L'||x.platz==='Y')names[x.platz]=String(x.name||'');
+  K.login({email:user.email,slot:m.platz,names});if(!slot){slot=m.platz;start(user,slot)}
+ },e=>K.login(e.code==='permission-denied'?{email:user.email,denied:true}:{email:user.email,error:e.code})))});
+
+const FALSE='E-Mail oder Passwort stimmt nicht.';const TEXT={'auth/wrong-password':FALSE,'auth/user-not-found':FALSE,'auth/invalid-credential':FALSE,'auth/invalid-email':'Diese E-Mail-Adresse ist ungültig.','auth/too-many-requests':'Zu viele Versuche. Warte ein paar Minuten.','auth/network-request-failed':'Keine Internetverbindung.'};
+const say=e=>{throw new Error(TEXT[e.code]||'Das hat nicht geklappt ('+(e.code||e.message)+').')};
+K.cloud={signIn:(m,p)=>signInWithEmailAndPassword(auth,m.trim(),p).catch(say),reset:m=>sendPasswordResetEmail(auth,m.trim()).catch(say),
+ // Beim Abmelden bleiben keine persönlichen Daten auf dem Gerät. Erst müssen alle Änderungen hochgeladen sein.
+ async signOut(){flush();await Promise.race([waitForPendingWrites(db),new Promise((_,n)=>setTimeout(()=>n(new Error('Es sind noch Änderungen nicht hochgeladen. Versuch es mit Internet noch einmal.')),6000))]);stop();await signOut(auth);await terminate(db);await clearIndexedDbPersistence(db).catch(()=>{});K.wipe();location.reload()}};
+}
